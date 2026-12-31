@@ -4,222 +4,450 @@
 <meta charset="UTF-8">
 <style>
     :root {
-        --bg: #1e2229;
-        --card-bg: rgba(255, 255, 255, 0.05);
-        --text: #f0f4f8;
-        --text-muted: #8b95a5;
-        --accent-on: #facc15;
-        --accent-auto: #10b981;
-        --accent-manual: #f97316;
-        --accent-motion: #38bdf8;
+      --bg-gradient: linear-gradient(135deg, #5eead4 0%, #14b8a6 52%, #0f766e 100%);
+      --card-bg: rgba(255, 255, 255, 0.86);
+      --text: #042f2e;
+      --muted: #115e59;
+      --border: rgba(19, 78, 74, 0.24);
+      --icon-stroke: #0f172a;
+      --pill-bg: rgba(20, 184, 166, 0.14);
+      --scale: 1;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body {
-        background: var(--bg);
-        color: var(--text);
-        padding: 14px;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        user-select: none;
-        overflow: hidden;
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-gradient: linear-gradient(135deg, #134e4a 0%, #0f766e 52%, #115e59 100%);
+        --card-bg: rgba(15, 23, 42, 0.76);
+        --text: #f1f5f9;
+        --muted: #cbd5e1;
+        --border: rgba(153, 246, 228, 0.22);
+        --icon-stroke: #e2e8f0;
+        --pill-bg: rgba(148, 163, 184, 0.16);
+      }
     }
-    .header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    .light-btn {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        cursor: pointer;
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden;
+      background: var(--bg-gradient);
     }
-    .bulb {
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        background: var(--card-bg);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 22px;
-        transition: all 0.3s ease;
-        border: 1px solid rgba(255,255,255,0.1);
+
+    .canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-gradient);
+      color: var(--text);
+      padding: clamp(48px, calc(36px * var(--scale)), 48px)
+               clamp(6px, calc(10px * var(--scale)), 14px)
+               clamp(6px, calc(10px * var(--scale)), 14px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
-    .bulb.on {
-        background: rgba(250, 204, 21, 0.2);
-        border-color: var(--accent-on);
-        box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
+
+    .tile {
+      flex: 1 1 auto;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      min-width: 0;
+      background: var(--card-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-left: clamp(4px, calc(6px * var(--scale)), 7px) solid var(--accent, #64748b);
+      border-radius: clamp(8px, calc(12px * var(--scale)), 16px);
+      padding: clamp(8px, calc(14px * var(--scale)), 18px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: clamp(6px, 2vh, 14px);
+      overflow: hidden;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
     }
-    .title { font-size: 16px; font-weight: 600; }
-    .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-    .badge {
-        padding: 6px 12px;
-        border-radius: 20px;
-        font-size: 11px;
-        font-weight: 600;
-        cursor: pointer;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        transition: all 0.2s;
-        border: 1px solid transparent;
+
+    .tile.highlight {
+      box-shadow: inset 0 0 0 1.5px var(--accent, #eab308);
     }
-    .badge.auto { background: rgba(16, 185, 129, 0.2); color: var(--accent-auto); border-color: rgba(16, 185, 129, 0.4); }
-    .badge.manual { background: rgba(249, 115, 22, 0.2); color: var(--accent-manual); border-color: rgba(249, 115, 22, 0.4); }
-    .sensors {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-        margin: 12px 0;
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
     }
-    .sensor-card {
-        background: var(--card-bg);
-        border-radius: 10px;
-        padding: 10px;
-        border: 1px solid rgba(255,255,255,0.06);
-        transition: border-color 0.3s;
+
+    .env-chip {
+      font-size: clamp(11px, 2.8vw, 13px);
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .sensor-card.active {
-        border-color: var(--accent-motion);
-        background: rgba(56, 189, 248, 0.1);
+
+    .mode-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
-    .sensor-top {
-        display: flex;
-        justify-content: space-between;
-        font-size: 11px;
-        color: var(--text-muted);
+
+    .timer-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: clamp(10px, 2.4vw, 11px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      background: rgba(234, 179, 8, 0.18);
+      color: #a16207;
+      border: 1px solid rgba(234, 179, 8, 0.35);
+      display: none;
     }
-    .sensor-val {
-        font-size: 14px;
-        font-weight: 600;
-        margin-top: 4px;
+
+    .timer-pill.active {
+      display: inline-flex;
+      align-items: center;
     }
-    .footer {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 12px;
-        color: var(--text-muted);
-        border-top: 1px solid rgba(255,255,255,0.07);
-        padding-top: 8px;
+
+    @media (prefers-color-scheme: dark) {
+      .timer-pill {
+        color: #fde047;
+        background: rgba(250, 204, 21, 0.16);
+      }
     }
-    .timer { color: var(--accent-on); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .mode-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: clamp(10px, 2.5vw, 12px);
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .mode-badge.auto {
+      background: rgba(16, 185, 129, 0.18);
+      color: #059669;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .mode-badge.auto { color: #34d399; }
+    }
+
+    .mode-badge.manual {
+      background: rgba(249, 115, 22, 0.2);
+      color: #ea580c;
+      border-color: rgba(249, 115, 22, 0.4);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .mode-badge.manual { color: #fb923c; }
+    }
+
+    .hero {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .lamp-glow {
+      position: absolute;
+      width: clamp(110px, min(52vw, 56vh), 230px);
+      height: clamp(110px, min(52vw, 56vh), 230px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(250, 204, 21, 0.52) 0%, rgba(250, 204, 21, 0.18) 45%, transparent 72%);
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      pointer-events: none;
+      filter: blur(4px);
+    }
+
+    .hero.on .lamp-glow {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+
+    .lamp-svg {
+      position: relative;
+      z-index: 1;
+      width: clamp(78px, min(40vw, 44vh), 168px);
+      height: clamp(78px, min(40vw, 44vh), 168px);
+      transition: transform 0.22s ease, filter 0.3s ease;
+      overflow: visible;
+    }
+
+    .hero:active .lamp-svg { transform: scale(0.93); }
+
+    .lamp-glass {
+      fill: var(--pill-bg);
+      stroke: var(--icon-stroke);
+      stroke-width: 2.4;
+      transition: fill 0.3s ease, stroke 0.3s ease;
+    }
+
+    .lamp-filament {
+      fill: none;
+      stroke: var(--muted);
+      stroke-width: 2;
+      opacity: 0.65;
+      transition: stroke 0.3s ease, opacity 0.3s ease;
+    }
+
+    .lamp-base {
+      fill: var(--icon-stroke);
+      opacity: 0.85;
+      transition: fill 0.3s ease;
+    }
+
+    .lamp-rays {
+      stroke: #eab308;
+      stroke-width: 2.8;
+      opacity: 0;
+      transform-origin: 50px 44px;
+      transform: scale(0.82);
+      transition: opacity 0.3s ease, transform 0.35s ease;
+    }
+
+    .hero.on .lamp-glass { fill: url(#bulbGrad); stroke: #b45309; }
+    .hero.on .lamp-filament { stroke: #fffbeb; opacity: 1; filter: drop-shadow(0 0 6px rgba(254, 249, 195, 0.95)); }
+    .hero.on .lamp-base { fill: #78350f; }
+    .hero.on .lamp-rays { opacity: 1; transform: scale(1.06); }
+    .hero.on .lamp-svg { filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.55)); }
+
+    @media (prefers-color-scheme: dark) {
+      .hero.on .lamp-glass { stroke: #fde047; }
+      .hero.on .lamp-base { fill: #cbd5e1; }
+      .hero.on .lamp-rays { stroke: #fde047; }
+    }
+
+    .sensors-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .sensor-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: clamp(5px, 1.4vh, 9px) clamp(8px, 2vw, 12px);
+      border-radius: 10px;
+      background: var(--pill-bg);
+      border: 1px solid var(--border);
+      font-size: clamp(10px, 2.6vw, 12px);
+      min-width: 0;
+      transition: border-color 0.25s ease, background 0.25s ease;
+    }
+
+    .sensor-pill.active {
+      border-color: #0ea5e9;
+      background: rgba(14, 165, 233, 0.18);
+    }
+
+    .sensor-name {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .sensor-pill.active .dot {
+      background: #0ea5e9;
+      box-shadow: 0 0 8px rgba(14, 165, 233, 0.8);
+    }
+
+    .sensor-lux {
+      color: var(--muted);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
 </style>
 </head>
 <body>
-    <div class="header">
-        <div class="light-btn" onclick="requestAction('ToggleLight', true)">
-            <div class="bulb" id="bulb">💡</div>
-            <div>
-                <div class="title" id="lightTitle">Lampe Aus</div>
-                <div class="subtitle" id="statusSub">Initialisiere...</div>
-            </div>
+  <div class="canvas">
+    <div class="tile" id="mainTile" style="--accent: #64748b;">
+      <div class="top-bar">
+        <span class="env-chip" id="envChip">🌙 Nacht • Dunkel</span>
+        <div class="mode-wrap">
+          <span class="timer-pill" id="timerPill"></span>
+          <span class="mode-badge auto" id="modeBadge" onclick="sendAction('ToggleAuto', true)">🤖 Auto Ein</span>
         </div>
-        <div class="badge auto" id="autoBadge" onclick="requestAction('ToggleAuto', true)">Auto</div>
-    </div>
+      </div>
 
-    <div class="sensors">
-        <div class="sensor-card" id="m1Card">
-            <div class="sensor-top">
-                <span>Melder 1</span>
-                <span id="m1State">Ruhe</span>
-            </div>
-            <div class="sensor-val" id="m1Lux">-- lx</div>
-        </div>
-        <div class="sensor-card" id="m2Card">
-            <div class="sensor-top">
-                <span>Melder 2</span>
-                <span id="m2State">Ruhe</span>
-            </div>
-            <div class="sensor-val" id="m2Lux">-- lx</div>
-        </div>
-    </div>
+      <div class="hero" id="hero" onclick="sendAction('ToggleLight', true)">
+        <div class="lamp-glow"></div>
+        <svg class="lamp-svg" viewBox="0 0 100 104" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <defs>
+            <radialGradient id="bulbGrad" cx="50%" cy="42%" r="58%">
+              <stop offset="0%" stop-color="#fef9c3"/>
+              <stop offset="55%" stop-color="#facc15"/>
+              <stop offset="100%" stop-color="#eab308"/>
+            </radialGradient>
+          </defs>
+          <g class="lamp-rays">
+            <line x1="50" y1="6" x2="50" y2="16"/>
+            <line x1="20" y1="17" x2="27" y2="24"/>
+            <line x1="80" y1="17" x2="73" y2="24"/>
+            <line x1="9" y1="44" x2="19" y2="44"/>
+            <line x1="91" y1="44" x2="81" y2="44"/>
+            <line x1="22" y1="68" x2="29" y2="62"/>
+            <line x1="78" y1="68" x2="71" y2="62"/>
+          </g>
+          <path class="lamp-glass" d="M50 23c-12.7 0-23 10.1-23 22.6 0 8.6 4.7 15.2 10.5 20.1 2.5 2.1 3.5 4.7 3.8 7.8h17.4c.3-3.1 1.3-5.7 3.8-7.8 5.8-4.9 10.5-11.5 10.5-20.1C73 33.1 62.7 23 50 23z"/>
+          <path class="lamp-filament" d="M44 59v-9l4-4 4 4-4-4 4 4v9"/>
+          <rect class="lamp-base" x="41" y="76" width="18" height="4.5" rx="2"/>
+          <rect class="lamp-base" x="42.5" y="82.5" width="15" height="4.5" rx="2"/>
+          <path class="lamp-base" d="M45 89h10a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2z"/>
+        </svg>
+      </div>
 
-    <div class="footer">
-        <span id="envInfo">🌙 Nacht</span>
-        <span class="timer" id="timerDisplay"></span>
+      <div class="sensors-row">
+        <div class="sensor-pill" id="m1Pill">
+          <span class="sensor-name"><span class="dot"></span>Melder 1</span>
+          <span class="sensor-lux" id="m1Lux">-- lx</span>
+        </div>
+        <div class="sensor-pill" id="m2Pill">
+          <span class="sensor-name"><span class="dot"></span>Melder 2</span>
+          <span class="sensor-lux" id="m2Lux">-- lx</span>
+        </div>
+      </div>
     </div>
+  </div>
 
 <script>
-    let currentState = %INITIAL_DATA%;
-    let timerInterval = null;
+  let currentState = %INITIAL_DATA%;
+  let timerInterval = null;
+  let lastRenderKey = '';
 
-    function handleMessage(data) {
-        if (typeof data === 'string') {
-            data = JSON.parse(data);
-        }
-        currentState = data;
-        render();
+  const els = {
+    mainTile: document.getElementById('mainTile'),
+    hero: document.getElementById('hero'),
+    modeBadge: document.getElementById('modeBadge'),
+    envChip: document.getElementById('envChip'),
+    timerPill: document.getElementById('timerPill'),
+    m1Pill: document.getElementById('m1Pill'),
+    m1Lux: document.getElementById('m1Lux'),
+    m2Pill: document.getElementById('m2Pill'),
+    m2Lux: document.getElementById('m2Lux')
+  };
+
+  function sendAction(ident, value) {
+    if (typeof requestAction === 'function') {
+      requestAction(ident, value);
     }
+  }
 
-    function render() {
-        const bulb = document.getElementById('bulb');
-        const lightTitle = document.getElementById('lightTitle');
-        const autoBadge = document.getElementById('autoBadge');
-        const statusSub = document.getElementById('statusSub');
-        const envInfo = document.getElementById('envInfo');
-
-        bulb.className = currentState.lightOn ? 'bulb on' : 'bulb';
-        lightTitle.textContent = currentState.lightOn ? 'Lampe Ein' : 'Lampe Aus';
-
-        if (currentState.autoOn) {
-            autoBadge.className = 'badge auto';
-            autoBadge.textContent = 'Auto Ein';
-        } else {
-            autoBadge.className = 'badge manual';
-            autoBadge.textContent = 'Manuell';
-        }
-
-        if (!currentState.autoOn) {
-            statusSub.textContent = currentState.lightOn ? 'Manuell übersteuert' : 'Automatik pausiert';
-        } else if (currentState.isDay) {
-            statusSub.textContent = 'Tag-Modus (inaktiv)';
-        } else if (!currentState.isDark) {
-            statusSub.textContent = 'Zu hell (<= ' + currentState.threshold + ' lx)';
-        } else {
-            statusSub.textContent = 'Dunkel & bereit';
-        }
-
-        // Melder 1 & 2
-        document.getElementById('m1Card').className = currentState.motion1 ? 'sensor-card active' : 'sensor-card';
-        document.getElementById('m1State').textContent = currentState.motion1 ? 'Bewegung!' : 'Ruhe';
-        document.getElementById('m1Lux').textContent = currentState.lux1 !== null ? currentState.lux1 + ' lx' : '-- lx';
-
-        document.getElementById('m2Card').className = currentState.motion2 ? 'sensor-card active' : 'sensor-card';
-        document.getElementById('m2State').textContent = currentState.motion2 ? 'Bewegung!' : 'Ruhe';
-        document.getElementById('m2Lux').textContent = currentState.lux2 !== null ? currentState.lux2 + ' lx' : '-- lx';
-
-        // Umgebung
-        envInfo.textContent = (currentState.isDay ? '☀️ Tag' : '🌙 Nacht') + ' • ' + (currentState.isDark ? 'Dunkel' : 'Hell');
-
-        updateTimer();
-    }
-
-    function updateTimer() {
-        const el = document.getElementById('timerDisplay');
-        if (timerInterval) clearInterval(timerInterval);
-
-        const tick = () => {
-            const now = Math.floor(Date.now() / 1000);
-            const diff = currentState.timerEnd - now;
-            if (diff > 0 && currentState.lightOn) {
-                const m = Math.floor(diff / 60);
-                const s = diff % 60;
-                el.textContent = '⏱ ' + m + ':' + (s < 10 ? '0' : '') + s;
-            } else {
-                el.textContent = '';
-                if (timerInterval) clearInterval(timerInterval);
-            }
-        };
-        tick();
-        if (currentState.timerEnd > Math.floor(Date.now() / 1000)) {
-            timerInterval = setInterval(tick, 1000);
-        }
-    }
-
+  function handleMessage(data) {
+    currentState = typeof data === 'string' ? JSON.parse(data) : data;
     render();
+  }
+
+  function render() {
+    const s = currentState || {};
+    const key = JSON.stringify([
+      !!s.lightOn, !!s.autoOn, !!s.isDay, !!s.isDark,
+      !!s.motion1, !!s.motion2, s.lux1, s.lux2, s.threshold, s.timerEnd
+    ]);
+
+    if (key !== lastRenderKey) {
+      lastRenderKey = key;
+      const isOn = !!s.lightOn;
+
+      els.mainTile.classList.toggle('highlight', isOn);
+      els.mainTile.style.setProperty('--accent', isOn ? '#eab308' : (s.autoOn ? '#10b981' : '#f97316'));
+      els.hero.classList.toggle('on', isOn);
+
+      els.modeBadge.className = s.autoOn ? 'mode-badge auto' : 'mode-badge manual';
+      els.modeBadge.textContent = s.autoOn ? '🤖 Auto Ein' : '✋ Manuell';
+
+      els.envChip.textContent =
+        (s.isDay ? '☀️ Tag' : '🌙 Nacht') +
+        ' • ' + (s.isDark ? 'Dunkel' : 'Hell') +
+        ' (≤ ' + (s.threshold ?? 20) + ' lx)';
+
+      els.m1Pill.classList.toggle('active', !!s.motion1);
+      els.m1Lux.textContent = (s.lux1 !== null && s.lux1 !== undefined) ? s.lux1 + ' lx' : '-- lx';
+
+      els.m2Pill.classList.toggle('active', !!s.motion2);
+      els.m2Lux.textContent = (s.lux2 !== null && s.lux2 !== undefined) ? s.lux2 + ' lx' : '-- lx';
+    }
+
+    syncTimer();
+  }
+
+  function syncTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+    const tick = () => {
+      const s = currentState || {};
+      const diff = (s.timerEnd || 0) - Math.floor(Date.now() / 1000);
+      if (diff > 0 && s.lightOn && s.autoOn) {
+        const m = Math.floor(diff / 60);
+        const sec = diff % 60;
+        els.timerPill.textContent = '⏱ ' + m + ':' + (sec < 10 ? '0' : '') + sec;
+        els.timerPill.classList.add('active');
+      } else {
+        els.timerPill.textContent = '';
+        els.timerPill.classList.remove('active');
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+      }
+    };
+
+    tick();
+    if ((currentState?.timerEnd || 0) > Math.floor(Date.now() / 1000)) {
+      timerInterval = setInterval(tick, 1000);
+    }
+  }
+
+  render();
 </script>
 </body>
 </html>
+```[cite: 3]
+
+Nach dem Speichern in IP-Symcon einmal **Übernehmen** klicken, damit `LightStateVarID` frisch gecacht wird[cite: 4].

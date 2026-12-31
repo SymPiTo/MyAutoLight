@@ -15,7 +15,7 @@
             "type": "ExpansionPanel",
             "caption": "Aktor & Bedingungen",
             "items": [
-                { "type": "SelectVariable", "name": "LightID", "caption": "Zigbee Lampe / Aktor (Bool)" },
+                { "type": "SelectInstance", "name": "LightInstanceID", "caption": "Zigbee Lampe / Z2M-Instanz" },
                 { "type": "SelectVariable", "name": "DayID", "caption": "Variable 'Tag' (Bool, True = Tag)" },
                 { "type": "NumberSpinner", "name": "Duration", "caption": "Einschaltdauer (Sekunden)", "minimum": 5, "maximum": 3600 }
             ]

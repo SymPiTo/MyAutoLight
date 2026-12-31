@@ -1,12 +1,12 @@
 {
-    "id": "{A1B2C3D4-E5F6-4A5B-8C9D-0E1F2A3B4C5D}",
+    "id": "{2437BCF4-0DCE-66EE-163E-3C078CED7F66}",
     "author": "PiTo",
     "name": "MyAutoLight",
-    "url": "",
+    "url": "https://github.com/SymPiTo/MyAutoLight",
     "compatibility": {
         "version": "9.1"
     },
     "version": "1.0",
     "build": 1,
-    "date": 0
+    "date": 20261230
 }

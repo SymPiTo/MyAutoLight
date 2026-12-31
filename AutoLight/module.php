@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 class AutoLight extends IPSModuleStrict
 {
+    private const AUTO_OVERRIDE_WINDOW = 2.5;
+
     public function Create(): void
     {
         parent::Create();
@@ -14,7 +16,7 @@ class AutoLight extends IPSModuleStrict
         $this->RegisterPropertyInteger('Motion2ID', 0);
         $this->RegisterPropertyInteger('Illum2ID', 0);
         $this->RegisterPropertyInteger('LuxThreshold', 20);
-        $this->RegisterPropertyInteger('LightID', 0);
+        $this->RegisterPropertyInteger('LightInstanceID', 0);
         $this->RegisterPropertyInteger('DayID', 0);
         $this->RegisterPropertyInteger('Duration', 120);
         $this->RegisterPropertyBoolean('ManualOverrideEnabled', true);
@@ -29,8 +31,11 @@ class AutoLight extends IPSModuleStrict
         // Timer
         $this->RegisterTimer('LightOffTimer', 0, 'AL_TimerExpired($_IPS[\'TARGET\']);');
 
-        // Buffer für Erkennung von manuellen vs. automatischen Schaltvorgängen
+        // Buffer
         $this->SetBuffer('LastAutoAction', '0');
+        $this->SetBuffer('DayForcedManual', '0');
+        $this->SetBuffer('LightStateVarID', '0');
+        $this->SetBuffer('LastTileJson', '');
 
         // Visualisierungs-Typ: HTML-Kachel aktivieren
         $this->SetVisualizationType(1);
@@ -40,28 +45,27 @@ class AutoLight extends IPSModuleStrict
     {
         parent::ApplyChanges();
 
-        // Alte Registrierungen bereinigen
         foreach ($this->GetMessageList() as $senderID => $messages) {
             foreach ($messages as $message) {
                 $this->UnregisterMessage($senderID, $message);
             }
         }
 
-        // Auf Änderungen der konfigurierten Variablen lauschen (VM_UPDATE = 10603)
-        $vars = ['Motion1ID', 'Illum1ID', 'Motion2ID', 'Illum2ID', 'LightID', 'DayID'];
-        foreach ($vars as $prop) {
+        foreach (['Motion1ID', 'Illum1ID', 'Motion2ID', 'Illum2ID', 'DayID'] as $prop) {
             $id = $this->ReadPropertyInteger($prop);
             if ($id > 0 && IPS_VariableExists($id)) {
                 $this->RegisterMessage($id, VM_UPDATE);
             }
         }
 
-        // Initialstatus setzen
-        if (!$this->GetValue('AutoEnabled') && $this->GetValue('StatusText') === '') {
-            $this->SetValue('AutoEnabled', true);
+        $stateVarID = $this->ResolveLightStateVarID();
+        $this->SetBuffer('LightStateVarID', (string)$stateVarID);
+        if ($stateVarID > 0 && IPS_VariableExists($stateVarID)) {
+            $this->RegisterMessage($stateVarID, VM_UPDATE);
         }
 
-        $this->UpdateStatusAndTile();
+        $this->SyncModeWithDayNight();
+        $this->UpdateStatusAndTile(true);
     }
 
     public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
@@ -70,31 +74,38 @@ class AutoLight extends IPSModuleStrict
             return;
         }
 
-        $motion1ID = $this->ReadPropertyInteger('Motion1ID');
-        $motion2ID = $this->ReadPropertyInteger('Motion2ID');
-        $lightID   = $this->ReadPropertyInteger('LightID');
-        $dayID     = $this->ReadPropertyInteger('DayID');
+        $motion1ID  = $this->ReadPropertyInteger('Motion1ID');
+        $motion2ID  = $this->ReadPropertyInteger('Motion2ID');
+        $illum1ID   = $this->ReadPropertyInteger('Illum1ID');
+        $illum2ID   = $this->ReadPropertyInteger('Illum2ID');
+        $dayID      = $this->ReadPropertyInteger('DayID');
+        $stateVarID = (int)$this->GetBuffer('LightStateVarID');
 
-        // Data[0] = neuer Wert, Data[1] = hat sich geändert
-        $newValue = $Data[0];
+        $newValue = $Data[0] ?? null;
+        $changed  = (bool)($Data[1] ?? false);
 
-        // 1. Bewegung erkannt
+        if ($SenderID === $dayID && $changed) {
+            if ((bool)$newValue) {
+                $this->SetBuffer('DayForcedManual', '1');
+                $this->SetValue('AutoEnabled', false);
+                $this->StopTimer();
+            } else {
+                $this->TryEnableAutoForDarkNight();
+            }
+        }
+
+        if (($SenderID === $illum1ID || $SenderID === $illum2ID) && $changed) {
+            if ($this->GetBuffer('DayForcedManual') === '1') {
+                $this->TryEnableAutoForDarkNight();
+            }
+        }
+
         if (($SenderID === $motion1ID || $SenderID === $motion2ID) && $newValue === true) {
             $this->HandleMotion();
         }
 
-        // 2. Lichtaktor wurde geschaltet
-        if ($SenderID === $lightID && $Data[1]) {
+        if ($stateVarID > 0 && $SenderID === $stateVarID && $changed) {
             $this->HandleLightChange((bool)$newValue);
-        }
-
-        // 3. Tag/Nacht Wechsel
-        if ($SenderID === $dayID && $newValue === true) {
-            // Optional: Wenn es Tag wird, laufenden Automatik-Timer stoppen
-            if ($this->GetTimerInterval('LightOffTimer') > 0) {
-                $this->SetTimerInterval('LightOffTimer', 0);
-                $this->SetValue('TimerEnd', 0);
-            }
         }
 
         $this->UpdateStatusAndTile();
@@ -104,59 +115,115 @@ class AutoLight extends IPSModuleStrict
     {
         switch ($Ident) {
             case 'AutoEnabled':
-                $this->SetValue('AutoEnabled', (bool)$Value);
-                if (!$Value) {
-                    $this->SetTimerInterval('LightOffTimer', 0);
-                    $this->SetValue('TimerEnd', 0);
+                $enabled = (bool)$Value;
+                $this->SetBuffer('DayForcedManual', '0');
+                $this->SetValue('AutoEnabled', $enabled);
+                if (!$enabled) {
+                    $this->StopTimer();
                 }
                 break;
 
             case 'ToggleLight':
-                $lightID = $this->ReadPropertyInteger('LightID');
-                if ($lightID > 0 && IPS_VariableExists($lightID)) {
-                    $currentState = (bool)GetValue($lightID);
-                    RequestAction($lightID, !$currentState);
-                }
+                $this->SetLightState(!$this->GetLightState(), false);
                 break;
 
             case 'ToggleAuto':
-                $newState = !$this->GetValue('AutoEnabled');
-                $this->RequestAction('AutoEnabled', $newState);
+                $this->RequestAction('AutoEnabled', !$this->GetValue('AutoEnabled'));
                 break;
         }
 
         $this->UpdateStatusAndTile();
     }
 
+    private function StopTimer(): void
+    {
+        $this->SetTimerInterval('LightOffTimer', 0);
+        $this->SetValue('TimerEnd', 0);
+    }
+
+    private function SyncModeWithDayNight(): void
+    {
+        if ($this->IsDay()) {
+            $this->SetBuffer('DayForcedManual', '1');
+            $this->SetValue('AutoEnabled', false);
+            $this->StopTimer();
+            return;
+        }
+
+        if ($this->IsDark()) {
+            $this->SetBuffer('DayForcedManual', '0');
+            $this->SetValue('AutoEnabled', true);
+        }
+    }
+
+    private function TryEnableAutoForDarkNight(): void
+    {
+        if (!$this->IsDay() && $this->IsDark()) {
+            $this->SetBuffer('DayForcedManual', '0');
+            $this->SetValue('AutoEnabled', true);
+        }
+    }
+
+    private function ResolveLightStateVarID(): int
+    {
+        $instanceID = $this->ReadPropertyInteger('LightInstanceID');
+        if ($instanceID <= 0 || !IPS_InstanceExists($instanceID)) {
+            return 0;
+        }
+
+        foreach (IPS_GetChildrenIDs($instanceID) as $childID) {
+            if (!IPS_VariableExists($childID)) {
+                continue;
+            }
+            $obj = IPS_GetObject($childID);
+            if (($obj['ObjectIdent'] ?? '') === 'state' || strtolower($obj['ObjectName'] ?? '') === 'state') {
+                return $childID;
+            }
+        }
+
+        return 0;
+    }
+
+    private function GetLightState(): bool
+    {
+        $stateVarID = (int)$this->GetBuffer('LightStateVarID');
+        if ($stateVarID > 0 && IPS_VariableExists($stateVarID)) {
+            return (bool)GetValue($stateVarID);
+        }
+        return false;
+    }
+
+    private function SetLightState(bool $state, bool $isAuto): void
+    {
+        $instanceID = $this->ReadPropertyInteger('LightInstanceID');
+        if ($instanceID <= 0 || !IPS_InstanceExists($instanceID)) {
+            return;
+        }
+
+        if ($isAuto) {
+            $this->SetBuffer('LastAutoAction', (string)microtime(true));
+        }
+
+        if (function_exists('Z2M_WriteValueBoolean')) {
+            Z2M_WriteValueBoolean($instanceID, 'state', $state);
+        } else {
+            $this->SendDebug('SetLightState', 'Z2M_WriteValueBoolean nicht verfügbar', 0);
+        }
+    }
+
     private function HandleMotion(): void
     {
-        if (!$this->GetValue('AutoEnabled')) {
+        if (!$this->GetValue('AutoEnabled') || $this->IsDay() || !$this->IsDark()) {
             return;
         }
 
-        if ($this->IsDay()) {
-            return;
-        }
-
-        if (!$this->IsDark()) {
-            return;
-        }
-
-        $lightID  = $this->ReadPropertyInteger('LightID');
         $duration = $this->ReadPropertyInteger('Duration');
-
-        if ($lightID > 0 && IPS_VariableExists($lightID)) {
-            $currentLight = (bool)GetValue($lightID);
-
-            if (!$currentLight) {
-                $this->SetBuffer('LastAutoAction', (string)microtime(true));
-                RequestAction($lightID, true);
-            }
-
-            // Timer starten / verlängern
-            $this->SetTimerInterval('LightOffTimer', $duration * 1000);
-            $this->SetValue('TimerEnd', time() + $duration);
+        if (!$this->GetLightState()) {
+            $this->SetLightState(true, true);
         }
+
+        $this->SetTimerInterval('LightOffTimer', $duration * 1000);
+        $this->SetValue('TimerEnd', time() + $duration);
     }
 
     private function HandleLightChange(bool $isOn): void
@@ -165,21 +232,18 @@ class AutoLight extends IPSModuleStrict
             return;
         }
 
-        // Prüfen, ob der Schaltvorgang von diesem Modul selbst kam (innerhalb von 2,5 Sek.)
         $lastAuto = (float)$this->GetBuffer('LastAutoAction');
-        if ((microtime(true) - $lastAuto) < 2.5) {
+        if ((microtime(true) - $lastAuto) < self::AUTO_OVERRIDE_WINDOW) {
             return;
         }
 
-        // Manueller Schaltvorgang im Dunkeln erkannt
-        if ($this->IsDark()) {
+        if (!$this->IsDay() && $this->IsDark()) {
             if ($isOn && $this->GetValue('AutoEnabled')) {
-                // Manuell eingeschaltet -> Automatik deaktivieren
+                $this->SetBuffer('DayForcedManual', '0');
                 $this->SetValue('AutoEnabled', false);
-                $this->SetTimerInterval('LightOffTimer', 0);
-                $this->SetValue('TimerEnd', 0);
+                $this->StopTimer();
             } elseif (!$isOn && !$this->GetValue('AutoEnabled')) {
-                // Im Manuell-Modus ausgeschaltet -> Automatik wieder aktivieren
+                $this->SetBuffer('DayForcedManual', '0');
                 $this->SetValue('AutoEnabled', true);
             }
         }
@@ -187,13 +251,10 @@ class AutoLight extends IPSModuleStrict
 
     public function TimerExpired(): void
     {
-        $this->SetTimerInterval('LightOffTimer', 0);
-        $this->SetValue('TimerEnd', 0);
+        $this->StopTimer();
 
-        $lightID = $this->ReadPropertyInteger('LightID');
-        if ($lightID > 0 && IPS_VariableExists($lightID) && GetValue($lightID)) {
-            $this->SetBuffer('LastAutoAction', (string)microtime(true));
-            RequestAction($lightID, false);
+        if ($this->GetLightState()) {
+            $this->SetLightState(false, true);
         }
 
         $this->UpdateStatusAndTile();
@@ -202,75 +263,73 @@ class AutoLight extends IPSModuleStrict
     private function IsDay(): bool
     {
         $dayID = $this->ReadPropertyInteger('DayID');
-        if ($dayID > 0 && IPS_VariableExists($dayID)) {
-            return (bool)GetValue($dayID);
-        }
-        return false;
+        return ($dayID > 0 && IPS_VariableExists($dayID)) ? (bool)GetValue($dayID) : false;
     }
 
     private function IsDark(): bool
     {
-        $threshold = $this->ReadPropertyInteger('LuxThreshold');
+        $threshold = (float)$this->ReadPropertyInteger('LuxThreshold');
         $luxValues = [];
 
-        $illum1ID = $this->ReadPropertyInteger('Illum1ID');
-        if ($illum1ID > 0 && IPS_VariableExists($illum1ID)) {
-            $luxValues[] = (float)GetValue($illum1ID);
+        foreach (['Illum1ID', 'Illum2ID'] as $prop) {
+            $id = $this->ReadPropertyInteger($prop);
+            if ($id > 0 && IPS_VariableExists($id)) {
+                $luxValues[] = (float)GetValue($id);
+            }
         }
 
-        $illum2ID = $this->ReadPropertyInteger('Illum2ID');
-        if ($illum2ID > 0 && IPS_VariableExists($illum2ID)) {
-            $luxValues[] = (float)GetValue($illum2ID);
-        }
+        return empty($luxValues) ? false : (min($luxValues) < $threshold);
+    }
 
-        if (empty($luxValues)) {
-            return true; // Fallback, falls kein Sensor zugewiesen
-        }
+    private function ReadBoolVar(string $prop): bool
+    {
+        $id = $this->ReadPropertyInteger($prop);
+        return ($id > 0 && IPS_VariableExists($id)) ? (bool)GetValue($id) : false;
+    }
 
-        // Dunkel, wenn der niedrigste gemessene Wert <= Schwelle ist
-        return min($luxValues) <= $threshold;
+    private function ReadLuxVar(string $prop): ?float
+    {
+        $id = $this->ReadPropertyInteger($prop);
+        return ($id > 0 && IPS_VariableExists($id)) ? round((float)GetValue($id), 1) : null;
     }
 
     public function GetVisualizationTile(): string
     {
         $initialData = json_encode($this->GetTileState());
         $html = file_get_contents(__DIR__ . '/module.html');
-        return str_replace('%INITIAL_DATA%', $initialData, $html);
+        return str_replace('%INITIAL_DATA%', $initialData ?: '{}', $html ?: '');
     }
 
     private function GetTileState(): array
     {
-        $lightID   = $this->ReadPropertyInteger('LightID');
-        $motion1ID = $this->ReadPropertyInteger('Motion1ID');
-        $motion2ID = $this->ReadPropertyInteger('Motion2ID');
-        $illum1ID  = $this->ReadPropertyInteger('Illum1ID');
-        $illum2ID  = $this->ReadPropertyInteger('Illum2ID');
-
-        $lux1 = ($illum1ID > 0 && IPS_VariableExists($illum1ID)) ? round((float)GetValue($illum1ID), 1) : null;
-        $lux2 = ($illum2ID > 0 && IPS_VariableExists($illum2ID)) ? round((float)GetValue($illum2ID), 1) : null;
-
         return [
-            'lightOn'   => ($lightID > 0 && IPS_VariableExists($lightID)) ? (bool)GetValue($lightID) : false,
+            'lightOn'   => $this->GetLightState(),
             'autoOn'    => $this->GetValue('AutoEnabled'),
             'isDay'     => $this->IsDay(),
             'isDark'    => $this->IsDark(),
-            'motion1'   => ($motion1ID > 0 && IPS_VariableExists($motion1ID)) ? (bool)GetValue($motion1ID) : false,
-            'motion2'   => ($motion2ID > 0 && IPS_VariableExists($motion2ID)) ? (bool)GetValue($motion2ID) : false,
-            'lux1'      => $lux1,
-            'lux2'      => $lux2,
+            'motion1'   => $this->ReadBoolVar('Motion1ID'),
+            'motion2'   => $this->ReadBoolVar('Motion2ID'),
+            'lux1'      => $this->ReadLuxVar('Illum1ID'),
+            'lux2'      => $this->ReadLuxVar('Illum2ID'),
             'threshold' => $this->ReadPropertyInteger('LuxThreshold'),
             'timerEnd'  => $this->GetValue('TimerEnd')
         ];
     }
 
-    private function UpdateStatusAndTile(): void
+    private function UpdateStatusAndTile(bool $force = false): void
     {
         $state = $this->GetTileState();
+        $json  = json_encode($state) ?: '{}';
 
-        if (!$state['autoOn']) {
-            $text = $state['lightOn'] ? 'Manuell EIN (Auto aus)' : 'Automatik deaktiviert';
-        } elseif ($state['isDay']) {
-            $text = 'Standby (Es ist Tag)';
+        if (!$force && $json === $this->GetBuffer('LastTileJson')) {
+            return;
+        }
+        $this->SetBuffer('LastTileJson', $json);
+
+        if ($state['isDay']) {
+            $text = 'Manuell (Tag)';
+        } elseif (!$state['autoOn']) {
+            $text = $state['lightOn'] ? 'Manuell EIN (Auto aus)' : 'Manuell (Auto aus)';
         } elseif (!$state['isDark']) {
             $text = 'Standby (Zu hell)';
         } elseif ($state['lightOn'] && $state['timerEnd'] > time()) {
@@ -279,7 +338,10 @@ class AutoLight extends IPSModuleStrict
             $text = 'Bereit (Dunkel)';
         }
 
-        $this->SetValue('StatusText', $text);
-        $this->UpdateVisualizationValue(json_encode($state));
+        if ($this->GetValue('StatusText') !== $text) {
+            $this->SetValue('StatusText', $text);
+        }
+
+        $this->UpdateVisualizationValue($json);
     }
 }
