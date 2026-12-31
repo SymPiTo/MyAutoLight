@@ -1,1 +1,225 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<style>
+    :root {
+        --bg: #1e2229;
+        --card-bg: rgba(255, 255, 255, 0.05);
+        --text: #f0f4f8;
+        --text-muted: #8b95a5;
+        --accent-on: #facc15;
+        --accent-auto: #10b981;
+        --accent-manual: #f97316;
+        --accent-motion: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+        background: var(--bg);
+        color: var(--text);
+        padding: 14px;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        user-select: none;
+        overflow: hidden;
+    }
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .light-btn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+    }
+    .bulb {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--card-bg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        transition: all 0.3s ease;
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    .bulb.on {
+        background: rgba(250, 204, 21, 0.2);
+        border-color: var(--accent-on);
+        box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
+    }
+    .title { font-size: 16px; font-weight: 600; }
+    .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .badge {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        transition: all 0.2s;
+        border: 1px solid transparent;
+    }
+    .badge.auto { background: rgba(16, 185, 129, 0.2); color: var(--accent-auto); border-color: rgba(16, 185, 129, 0.4); }
+    .badge.manual { background: rgba(249, 115, 22, 0.2); color: var(--accent-manual); border-color: rgba(249, 115, 22, 0.4); }
+    .sensors {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin: 12px 0;
+    }
+    .sensor-card {
+        background: var(--card-bg);
+        border-radius: 10px;
+        padding: 10px;
+        border: 1px solid rgba(255,255,255,0.06);
+        transition: border-color 0.3s;
+    }
+    .sensor-card.active {
+        border-color: var(--accent-motion);
+        background: rgba(56, 189, 248, 0.1);
+    }
+    .sensor-top {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+    .sensor-val {
+        font-size: 14px;
+        font-weight: 600;
+        margin-top: 4px;
+    }
+    .footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        color: var(--text-muted);
+        border-top: 1px solid rgba(255,255,255,0.07);
+        padding-top: 8px;
+    }
+    .timer { color: var(--accent-on); font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+    <div class="header">
+        <div class="light-btn" onclick="requestAction('ToggleLight', true)">
+            <div class="bulb" id="bulb">💡</div>
+            <div>
+                <div class="title" id="lightTitle">Lampe Aus</div>
+                <div class="subtitle" id="statusSub">Initialisiere...</div>
+            </div>
+        </div>
+        <div class="badge auto" id="autoBadge" onclick="requestAction('ToggleAuto', true)">Auto</div>
+    </div>
 
+    <div class="sensors">
+        <div class="sensor-card" id="m1Card">
+            <div class="sensor-top">
+                <span>Melder 1</span>
+                <span id="m1State">Ruhe</span>
+            </div>
+            <div class="sensor-val" id="m1Lux">-- lx</div>
+        </div>
+        <div class="sensor-card" id="m2Card">
+            <div class="sensor-top">
+                <span>Melder 2</span>
+                <span id="m2State">Ruhe</span>
+            </div>
+            <div class="sensor-val" id="m2Lux">-- lx</div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <span id="envInfo">🌙 Nacht</span>
+        <span class="timer" id="timerDisplay"></span>
+    </div>
+
+<script>
+    let currentState = %INITIAL_DATA%;
+    let timerInterval = null;
+
+    function handleMessage(data) {
+        if (typeof data === 'string') {
+            data = JSON.parse(data);
+        }
+        currentState = data;
+        render();
+    }
+
+    function render() {
+        const bulb = document.getElementById('bulb');
+        const lightTitle = document.getElementById('lightTitle');
+        const autoBadge = document.getElementById('autoBadge');
+        const statusSub = document.getElementById('statusSub');
+        const envInfo = document.getElementById('envInfo');
+
+        bulb.className = currentState.lightOn ? 'bulb on' : 'bulb';
+        lightTitle.textContent = currentState.lightOn ? 'Lampe Ein' : 'Lampe Aus';
+
+        if (currentState.autoOn) {
+            autoBadge.className = 'badge auto';
+            autoBadge.textContent = 'Auto Ein';
+        } else {
+            autoBadge.className = 'badge manual';
+            autoBadge.textContent = 'Manuell';
+        }
+
+        if (!currentState.autoOn) {
+            statusSub.textContent = currentState.lightOn ? 'Manuell übersteuert' : 'Automatik pausiert';
+        } else if (currentState.isDay) {
+            statusSub.textContent = 'Tag-Modus (inaktiv)';
+        } else if (!currentState.isDark) {
+            statusSub.textContent = 'Zu hell (<= ' + currentState.threshold + ' lx)';
+        } else {
+            statusSub.textContent = 'Dunkel & bereit';
+        }
+
+        // Melder 1 & 2
+        document.getElementById('m1Card').className = currentState.motion1 ? 'sensor-card active' : 'sensor-card';
+        document.getElementById('m1State').textContent = currentState.motion1 ? 'Bewegung!' : 'Ruhe';
+        document.getElementById('m1Lux').textContent = currentState.lux1 !== null ? currentState.lux1 + ' lx' : '-- lx';
+
+        document.getElementById('m2Card').className = currentState.motion2 ? 'sensor-card active' : 'sensor-card';
+        document.getElementById('m2State').textContent = currentState.motion2 ? 'Bewegung!' : 'Ruhe';
+        document.getElementById('m2Lux').textContent = currentState.lux2 !== null ? currentState.lux2 + ' lx' : '-- lx';
+
+        // Umgebung
+        envInfo.textContent = (currentState.isDay ? '☀️ Tag' : '🌙 Nacht') + ' • ' + (currentState.isDark ? 'Dunkel' : 'Hell');
+
+        updateTimer();
+    }
+
+    function updateTimer() {
+        const el = document.getElementById('timerDisplay');
+        if (timerInterval) clearInterval(timerInterval);
+
+        const tick = () => {
+            const now = Math.floor(Date.now() / 1000);
+            const diff = currentState.timerEnd - now;
+            if (diff > 0 && currentState.lightOn) {
+                const m = Math.floor(diff / 60);
+                const s = diff % 60;
+                el.textContent = '⏱ ' + m + ':' + (s < 10 ? '0' : '') + s;
+            } else {
+                el.textContent = '';
+                if (timerInterval) clearInterval(timerInterval);
+            }
+        };
+        tick();
+        if (currentState.timerEnd > Math.floor(Date.now() / 1000)) {
+            timerInterval = setInterval(tick, 1000);
+        }
+    }
+
+    render();
+</script>
+</body>
+</html>
