@@ -1,1 +1,14 @@
-
+{
+    "id": "{F9E8D7C6-B5A4-4321-9876-543210FEDCBA}",
+    "name": "AutoLight",
+    "type": 3,
+    "vendor": "PiTo",
+    "aliases": [
+        "AutoLight Steuerung"
+    ],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "AL",
+    "url": ""
+}
