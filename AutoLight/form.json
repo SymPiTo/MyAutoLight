@@ -1,1 +1,29 @@
-
+{
+    "elements": [
+        {
+            "type": "ExpansionPanel",
+            "caption": "Bewegungsmelder & Helligkeit",
+            "items": [
+                { "type": "SelectVariable", "name": "Motion1ID", "caption": "Bewegungsmelder 1 (Bool)" },
+                { "type": "SelectVariable", "name": "Illum1ID", "caption": "Helligkeit 1 / Illumination (Int/Float)" },
+                { "type": "SelectVariable", "name": "Motion2ID", "caption": "Bewegungsmelder 2 (Bool)" },
+                { "type": "SelectVariable", "name": "Illum2ID", "caption": "Helligkeit 2 / Illumination (Int/Float)" },
+                { "type": "NumberSpinner", "name": "LuxThreshold", "caption": "Helligkeitsschwelle (Lux) - Dunkel wenn <=", "minimum": 0, "maximum": 1000 }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Aktor & Bedingungen",
+            "items": [
+                { "type": "SelectVariable", "name": "LightID", "caption": "Zigbee Lampe / Aktor (Bool)" },
+                { "type": "SelectVariable", "name": "DayID", "caption": "Variable 'Tag' (Bool, True = Tag)" },
+                { "type": "NumberSpinner", "name": "Duration", "caption": "Einschaltdauer (Sekunden)", "minimum": 5, "maximum": 3600 }
+            ]
+        },
+        {
+            "type": "CheckBox",
+            "name": "ManualOverrideEnabled",
+            "caption": "Manuelle Übersteuerung erkennen (Schaltet Automatik bei manuellem Einschalten im Dunkeln aus)"
+        }
+    ]
+}
